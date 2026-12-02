@@ -106,7 +106,7 @@ const demoStorage = {
 };
 let savedClients = demoStorage.read();
 const setup = { stage: "website", website: "", query: "", selected: true, business: null, error: "", run: 0, request: null };
-const googleReviewLinksEnabled = false;
+const googleReviewLinksEnabled = true;
 let quickGoogleUrl = "";
 const sharedCustomerDemo = location.pathname === "/phone";
 const localPreview = location.protocol === "file:" || location.hostname === "localhost" || location.hostname.startsWith("127.") || location.hostname === "[::1]";
@@ -145,6 +145,8 @@ function reviewHash(business) {
   const logo = publicWebUrl(business.logo);
   if (logo && logo.href.length <= 200) params.set("logo", logo.href);
   if (business.questions) params.set("questions", business.questions.join("-"));
+  const googleUrl = googleReviewUrl(business.googleReviewUrl);
+  if (googleUrl) params.set("google", googleUrl);
   return `#review/${businessSlug(business.name)}?${params}`;
 }
 
@@ -229,6 +231,7 @@ function customerBusiness() {
     city: analysisText(params.get("city"), 45),
     palette: [normaliseColour("#" + params.get("color"))].filter(Boolean),
     logo: publicWebUrl(params.get("logo"))?.href || "",
+    googleReviewUrl: googleReviewUrl(params.get("google")),
     questions: questionIds && questionIds.every(id => id < questionBank.length) ? questionIds : null
   };
 }
@@ -422,7 +425,7 @@ function renderCompleteStep() {
       <div class="setup-grid">
         <div>
           <h2 id="guided-preview-title">Guided review preview</h2>
-          <p class="guided-description">Try the customer experience for ${escapeHtml(business.name)}. Answer three questions and see how ReviewFlow turns your answers into an editable draft.</p>
+          <p class="guided-description">This separate QR opens the questions and editable draft for ${escapeHtml(business.name)}. ${business.googleReviewUrl ? "Customers can then copy the draft and open your Google link. Download a new customer QR after changing the Google link." : "Add a Google review link above to let customers continue to Google."}</p>
           <div class="question-settings"><h3>Questions your customer will see</h3><p>ReviewFlow suggests these questions from the website. You can change them here. The customer answers them on their own device after scanning the QR code.</p>
             ${selectedQuestions(business).map((id, index) => `<label class="label" for="question-select-${index}">Question ${index + 1}</label><select id="question-select-${index}" data-question-index="${index}">${questionBank.map((question, option) => `<option value="${option}" ${id === option ? "selected" : ""}>${escapeHtml(question)}</option>`).join("")}</select>`).join("")}
           </div>
@@ -481,7 +484,7 @@ function googleQrPage() {
 function wizard() {
   const stage = setup.stage === "profile" ? 1 : setup.stage === "complete" ? 2 : 0;
   const steps = ["Business details", "Google profile", googleReviewLinksEnabled ? "QR & review page" : "Review preview"];
-  const subtitle = ["Find the client’s business details from their website.", "Review your client’s example Google listing.", "Your client’s guided review page is ready to preview."];
+  const subtitle = ["Find the client’s business details from their website.", "Review the simulated profile details.", "Connect a Google review link and create your customer page."];
   const body = [renderWebsiteStep, renderProfileStep, renderCompleteStep][stage]();
   return `<section class="wizard">
     ${dashboardLink("Back to dashboard")}
@@ -532,9 +535,10 @@ function customerBody() {
   if (customer.question === 3) return `<div class="process" role="status"><div class="loader">${icon("sparkle")}</div><h1>Preparing your review</h1><p>Putting your answers into a draft you can edit.</p><div class="progress-track" style="--duration:1.8s" aria-hidden="true"><span></span></div></div>`;
   if (customer.question === 4) return `<span class="draft-badge">${icon("sparkle", "small")} Draft from your answers</span><h1>Make it your own</h1><p>ReviewFlow used your answers to write this draft. Edit anything you’d like before copying it.</p>
     <label class="customer-field-label" for="review-draft">Your review draft <span aria-hidden="true">Ready to edit</span></label><textarea id="review-draft" class="draft-text">${escapeHtml(customer.draft)}</textarea>
-    <div class="panel-actions split">${button("Edit answers", "edit-answers", "text")}<button id="continue-google" class="btn btn-primary" type="button" data-action="continue-google" ${customer.draft.trim() ? "" : "disabled"}>${googleReviewLinksEnabled ? "Continue to Google Review" : "Finish Preview"}</button></div>`;
-  return `<div class="step-intro"><div class="step-icon">${icon("success")}</div><div><h1>${googleReviewLinksEnabled ? "Google review preview" : "Review preview complete"}</h1><p>${googleReviewLinksEnabled ? "This demo simulates the handoff to Google. You can copy your draft from here." : "Your edited draft is ready to copy."}</p></div></div>
-    <div class="panel-actions split">${button("Back to draft", "back-draft", "text")}${button("Copy review draft", "copy-draft", "primary", "copy")}</div>`;
+    <div class="panel-actions split">${button("Edit answers", "edit-answers", "text")}<button id="continue-google" class="btn btn-primary" type="button" data-action="continue-google" ${customer.draft.trim() ? "" : "disabled"}>${customerBusiness().googleReviewUrl ? "Continue to Google Review" : "Finish Preview"}</button></div>`;
+  const googleUrl = googleReviewUrl(customerBusiness().googleReviewUrl);
+  return `<div class="step-intro"><div class="step-icon">${icon("success")}</div><div><h1>${googleUrl ? "Your review is ready" : "Review preview complete"}</h1><p>${googleUrl ? "Copy your review, then open Google and paste it there. You choose whether to post it." : "Your edited draft is ready to copy. This business has not added a Google review link yet."}</p></div></div>
+    <div class="panel-actions split">${button("Back to draft", "back-draft", "text")}${button("Copy review draft", "copy-draft", "secondary", "copy")}${googleUrl ? `<a class="btn btn-primary" href="${escapeHtml(googleUrl)}" target="_blank" rel="noopener noreferrer">Open Google Review</a>` : ""}</div>`;
 }
 
 function customerPage() {
@@ -843,12 +847,23 @@ function generateGoogleQr(form) {
     return;
   }
   if (currentView() === "setup") {
-    setup.business = { ...setup.business, googleReviewUrl: url };
+    const updatedBusiness = { ...setup.business, googleReviewUrl: url };
+    if (reviewHash(updatedBusiness).length > 1200) {
+      const error = form.querySelector("#google-qr-error");
+      error.textContent = "This link is too long for the customer page. Use the shorter link from Google Business Profile.";
+      error.hidden = false;
+      field.setAttribute("aria-invalid", "true");
+      return;
+    }
+    setup.business = updatedBusiness;
     saveClient(setup.business);
+    shortCustomerLink = "";
+    shortCustomerTarget = "";
   } else {
     quickGoogleUrl = url;
   }
   render("#qr-result-title");
+  if (currentView() === "setup") prepareCustomerLink();
   app.querySelector("#google-qr-result").scrollIntoView({ block: "nearest" });
 }
 

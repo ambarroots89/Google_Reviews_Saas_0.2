@@ -4,10 +4,11 @@ ReviewFlow is a responsive prototype for setting up branded review pages and QR 
 
 1. Select **Add New Client** and enter a public business website. The **Royal Gold Jewellery** sample URL runs the original demo.
 2. Select **Analyse Website** and review the detected business details and website overview. The analyser reads the submitted page and may check one linked contact page. It uses a bounded portion of very large pages and tells you when that happens. Fields missing from the scanned markup show **Not found**. Some sites block automated requests or load their details in JavaScript. Then confirm the simulated Google profile.
-3. ReviewFlow suggests three questions using the business information found on the site. In client setup, select any of the 20 available questions for each slot, then select **Preview Customer Journey** or scan the QR on a phone.
-4. Answer the three customer questions, edit the draft, and select **Finish Preview** to copy the result. The current draft generator joins the customer's answers into an editable draft.
+3. Add the business's Google review link and check it opens the correct listing. You can download a poster whose QR opens that link directly. ReviewFlow may suggest a link published on the website; verify it before use.
+4. ReviewFlow suggests three questions using the business information found on the site. Choose any of the 20 questions, then preview the journey or scan the separate customer-page QR.
+5. Answer the questions, edit and copy the draft, and open the saved Google link to paste and optionally post the review. The current draft generator joins the customer's answers; it is not an AI service. If no Google link is saved, the journey remains a preview.
 
-The direct-to-Google review link and QR poster features are paused during prototype testing.
+Customer QR links contain the setup details, including the Google link. Download and distribute a new customer QR whenever those details change. A Google Maps share link can open a business listing rather than its review form; test the link before printing.
 
 ## Project folders
 

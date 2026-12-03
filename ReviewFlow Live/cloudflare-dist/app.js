@@ -242,15 +242,17 @@ function businessLogo(business, allowImage = true) {
 }
 
 function brand(classes = "") {
-  return `<a class="brand ${classes}" href="#dashboard" aria-label="ReviewFlow dashboard"><img src="assets/mark.svg?v=2" alt=""><span>ReviewFlow</span></a>`;
+  return `<a class="brand ${classes}" href="#dashboard" aria-label="ReviewFlow dashboard"><span class="brand-mark"><img src="assets/mark.svg?v=2" alt=""></span><span>reviewflow<span class="brand-dot">.</span></span></a>`;
 }
 
 function button(label, action, style = "primary", symbol = "") {
-  return `<button class="btn btn-${style}" type="button" data-action="${action}">${symbol ? icon(symbol, "small") : ""}${label}</button>`;
+  const suppliedStyle = style === "text" ? "secondary" : style === "hero" ? "" : style;
+  return `<button class="btn button ${suppliedStyle} btn-${style}" type="button" data-action="${action}">${symbol ? icon(symbol, "small") : ""}${label}</button>`;
 }
 
 function dashboardLink(label, style = "text") {
-  return `<a class="btn btn-${style}" href="#dashboard">${label}</a>`;
+  const suppliedStyle = style === "text" ? "secondary" : style;
+  return `<a class="btn button ${suppliedStyle} btn-${style}" href="#dashboard">${label}</a>`;
 }
 
 function currentView() {
@@ -270,27 +272,29 @@ function profileIllustration() {
 
 function workspace(content, view) {
   const title = { setup: "Client setup", clients: "Clients", dashboard: "Overview", "google-qr": "Google Review QR" }[view];
-  return `<div class="workspace">${workspaceRays()}
+  return `<div class="layout">
     <aside class="sidebar">
       ${brand()}
-      <div class="workspace-id"><div class="workspace-icon">${icon("briefcase", "small")}</div><div><strong>Agency Workspace</strong><small>Review management</small></div></div>
-      <p class="eyebrow">Workspace</p>
-      <nav class="nav-items" aria-label="Workspace">
-        <a class="nav-link" href="#dashboard" ${view === "dashboard" ? 'aria-current="page"' : ""}>${icon("grid", "small")} Overview</a>
-        <a class="nav-link" href="#clients" ${view === "clients" ? 'aria-current="page"' : ""}>${icon("users", "small")} Clients</a>
+      <div class="workspace"><div class="workspace-icon">${icon("briefcase", "small")}</div><div><strong>Agency Workspace</strong><small>Review management</small></div></div>
+      <nav id="nav" aria-label="Workspace">
+        <a href="#dashboard" ${view === "dashboard" ? 'aria-current="page"' : ""}><span class="nav-icon icon-overview" aria-hidden="true"></span>Overview</a>
+        <a href="#clients" ${view === "clients" ? 'aria-current="page"' : ""}><span class="nav-icon icon-clients" aria-hidden="true"></span>Clients</a>
+        ${googleReviewLinksEnabled ? `<a href="#google-qr" ${view === "google-qr" ? 'aria-current="page"' : ""}><span class="nav-icon icon-qr" aria-hidden="true"></span>QR studio</a>` : ""}
+        <a href="#setup" ${view === "setup" ? 'aria-current="page"' : ""}><span class="nav-icon icon-preview" aria-hidden="true"></span>Preview</a>
       </nav>
-      <div class="sidebar-bottom">
-        <button type="button" class="nav-link" data-action="help">${icon("help", "small")} Help &amp; support</button>
-        <div class="account"><div class="avatar" aria-hidden="true">AM</div><div><strong>Agency Manager</strong><small>Workspace owner</small></div></div>
+      <div class="side-footer">
+        <button type="button" class="text-button" data-action="help">Help &amp; support</button>
+        <span class="mini-sun" aria-hidden="true">✳</span><strong>Good feedback starts<br>with a simple hello.</strong>
+        <p>ReviewFlow turns a few honest words into a review customers can make their own.</p>
       </div>
     </aside>
-    <div>
+    <div class="surface">
       <header class="topbar">
         ${brand("mobile-brand")}
-        <div class="breadcrumbs"><span>Workspace</span>${icon("chevron", "small")}<span>${title}</span></div>
-        <span class="demo-badge"><i class="dot"></i> Demo workspace</span>
+        <div><span>Workspace</span><span>/</span><span>${title}</span></div>
+        <span class="demo-tag">Demo workspace</span>
       </header>
-      <div class="main-area">${content}</div>
+      <main id="main" class="main-area">${content}</main>
     </div>
     <dialog id="workspace-dialog" aria-labelledby="dialog-title"></dialog>
   </div>`;
@@ -309,12 +313,12 @@ function clientRows(query = "", status = "all") {
     return text.includes(query.trim().toLowerCase()) && (status === "all" || client.status === status);
   });
   if (!visibleClients.length) return '<tr><td colspan="5" class="empty">No clients match your filters.</td></tr>';
-  return visibleClients.map(client => `<tr>
-    <td><div class="client-info"><span class="client-logo ${client.colour}" aria-hidden="true">${escapeHtml(client.initials)}</span><div><strong>${escapeHtml(client.name)}</strong><small>${escapeHtml(client.category)}</small></div></div></td>
-    <td><span class="status ${client.status.toLowerCase()}"><i class="dot"></i>${client.status}</span></td>
+  return visibleClients.map((client, index) => `<tr>
+    <td><div class="client-name"><span class="initials tone-${index % 3}" aria-hidden="true">${escapeHtml(client.initials)}</span><div><strong>${escapeHtml(client.name)}</strong><small>${escapeHtml(client.category)}</small></div></div></td>
+    <td><span class="status ${client.status.toLowerCase()}">${client.status}</span></td>
     <td class="detail-col">${client.status === "Active" ? "Available" : "Pending"}</td>
     <td class="detail-col">${client.reviews || (client.status === "Active" ? "0" : "—")}</td>
-    <td><button type="button" class="icon-button" data-action="open-client" data-client="${escapeHtml(client.id || client.initials)}" aria-label="Open ${escapeHtml(client.name)}">${icon("dots", "small")}</button></td>
+    <td><button type="button" class="text-button" data-action="open-client" data-client="${escapeHtml(client.id || client.initials)}" aria-label="Open ${escapeHtml(client.name)}">Open</button></td>
   </tr>`).join("");
 }
 
@@ -327,18 +331,11 @@ function dashboard(view) {
     [googleReviewLinksEnabled ? "qr" : "link", "lavender", active.length, googleReviewLinksEnabled ? "Active QR campaigns" : "Active review pages"],
     ["star", "amber", reviews, "Reviews collected"]
   ];
-  return `<div class="page-heading"><div><h1>${view === "clients" ? "Clients" : "Dashboard"}</h1><p>${googleReviewLinksEnabled ? "Manage client review pages and QR campaigns." : "Manage client review pages."}</p></div><div class="heading-actions">${googleReviewLinksEnabled ? `<a class="btn btn-secondary" href="#google-qr">${icon("qr", "small")} Create Google Review QR</a>` : ""}${button("Add New Client", "add-client", "primary", "plus")}</div></div>
-    ${view === "dashboard" ? `<section class="hero" aria-labelledby="hero-title">
-      <div class="hero-copy"><span class="hero-kicker eyebrow">${icon("sparkle", "small")} AI-assisted reviews</span><h2 id="hero-title">Make it easy to leave a review.</h2><p>${googleReviewLinksEnabled ? "Give every client a branded QR code and a guided review page." : "Give every client a branded review page that guides customers through their draft."}</p>${button("Set up a review page", "add-client", "hero", googleReviewLinksEnabled ? "qr" : "edit")}</div>
-      <div class="hero-art premium-hero-art" aria-hidden="true">${profileIllustration()}</div>
-    </section>
-    <section class="stats" aria-label="Workspace summary">${summary.map(([symbol, colour, value, label]) => `<div class="stat"><div class="stat-icon ${colour}">${icon(symbol)}</div><div><strong>${value}</strong><span>${label}</span></div></div>`).join("")}</section>` : ""}
-    <section class="panel" aria-labelledby="client-heading">
-      <div class="list-header"><div><h2 id="client-heading">Your clients</h2><p>Review pages and campaign status</p></div>
-        <div class="list-tools"><label class="field-wrap">${icon("search")}<span class="sr-only">Search clients</span><input id="client-search" type="search" placeholder="Search clients"></label>
-        <label><span class="sr-only">Filter client status</span><select id="client-status"><option value="all">All statuses</option><option>Active</option><option>Draft</option></select></label></div>
-      </div>
-      <table class="client-table"><thead><tr><th scope="col">Client</th><th scope="col">Status</th><th scope="col" class="detail-col">Review page</th><th scope="col" class="detail-col">Reviews</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody id="client-rows">${clientRows()}</tbody></table>
+  return `<section class="page-heading"><div><h1>${view === "clients" ? "Clients" : "A little ask. A big impression."}</h1><p>${googleReviewLinksEnabled ? "Your client experiences, all in one place." : "Manage client review pages."}</p></div><div class="actions">${googleReviewLinksEnabled ? `<a class="button secondary" href="#google-qr">${icon("qr", "small")} Create Google Review QR</a>` : ""}${button("Add New Client", "add-client", "primary", "plus")}</div></section>
+    ${view === "dashboard" ? `<section class="workspace-banner" aria-labelledby="hero-title"><div><span class="eyebrow">Made for real conversations</span><h2 id="hero-title">Let their words<br>do the talking.</h2><p>Build a review page that feels like your client.</p>${button("Try the customer flow", "preview", "primary")}</div><div class="banner-art"><div id="scene" aria-hidden="true"><div class="scene-fallback"><span>✦</span></div></div><div class="bubble-art">A lovely experience.<br><span>Worth sharing.</span></div><div class="scene-caption"><span>Small moments. Lasting impressions.</span><button class="motion-toggle" type="button" data-action="motion" aria-pressed="false">Pause motion</button></div></div></section>
+    <section class="metrics" aria-label="Workspace summary"><div class="metric"><span>Total clients</span><strong>${list.length}</strong><small>In this workspace</small></div><div class="metric"><span>Ready to share</span><strong>${active.length}</strong><small>Active review pages</small></div><div class="metric action-metric"><span>Your next step</span><a href="#google-qr"><strong>Make a QR poster</strong></a><small>Print it. Place it. Invite feedback.</small></div></section>` : ""}
+    <section class="panel" aria-labelledby="client-heading"><div class="panel-head"><div><h2 id="client-heading">Your clients</h2><p>Review pages and campaign status</p></div>${view === "dashboard" ? `<a class="text-link" href="#clients">View all clients</a>` : `<div class="filters" style="padding:0"><label><span class="sr-only">Search clients</span><input id="client-search" type="search" placeholder="Search clients"></label><label><span class="sr-only">Filter status</span><select id="client-status"><option value="all">All statuses</option><option>Active</option><option>Draft</option></select></label></div>`}</div>
+      <div class="table-scroll"><table><thead><tr><th scope="col">Client</th><th scope="col">Status</th><th scope="col" class="detail-col">Review page</th><th scope="col" class="detail-col">Reviews</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody id="client-rows">${clientRows()}</tbody></table></div>
     </section>`;
 }
 
@@ -671,6 +668,14 @@ function render(focusSelector) {
   }
   document.title = view === "customer" ? `Review ${customerBusiness().name} · ReviewFlow` : "ReviewFlow · Agency Workspace";
   app.innerHTML = view === "customer" ? customerPage() : workspace(view === "setup" ? wizard() : view === "google-qr" ? googleQrPage() : dashboard(view), view);
+  const scene = app.querySelector("#scene");
+  if (scene && view === "dashboard") {
+    import("./scene.js").then(module => {
+      if (scene.isConnected) {
+        try { module.mountScene(scene); } catch { /* CSS scene fallback remains visible. */ }
+      }
+    }).catch(() => { /* The supplied CSS 3D fallback remains available. */ });
+  }
   const visual = app.querySelector('.profile-visual');
   if (visual) {
     const sceneHost = document.createElement('div');
@@ -921,6 +926,7 @@ const actions = {
   },
   "download-poster": downloadPoster,
   "preview": () => {
+    if (!setup.business) setup.business = sampleBusiness;
     previewMode = true;
     customer = { answers: ["", 0, ""], draft: "", question: 0, run: customer.run + 1 };
     navigate(reviewHash(setup.business));
@@ -934,6 +940,7 @@ const actions = {
   "continue-google": () => { customer.question = 5; render("h1"); },
   "back-draft": () => { customer.question = 4; render("h1"); },
   "copy-draft": () => copyText(customer.draft, "Review draft copied"),
+  "motion": () => window.dispatchEvent(new Event("reviewflow-motion")),
   "help": () => showDialog("Help & support", googleReviewLinksEnabled ? "Select Create Google Review QR to turn a Google review request link into a scannable poster. Use Add New Client to analyse a business website and preview the guided review flow." : "Use Add New Client to analyse a business website and preview the guided review flow."),
   "open-client": button => {
     const business = savedClients.find(entry => entry.id === button.dataset.client);

@@ -138,7 +138,7 @@ function initials(name) {
 }
 
 function reviewHash(business) {
-  if (business.sample && !business.questions) return "#review/royal-gold-jewellery";
+  if (business.sample && !business.questions && !business.googleReviewUrl) return "#review/royal-gold-jewellery";
   const params = new URLSearchParams({ name: business.name });
   if (business.city) params.set("city", business.city.slice(0, 45));
   if (business.palette?.[0]) params.set("color", business.palette[0].slice(1));
@@ -528,14 +528,17 @@ function customerQuestion() {
 }
 
 function customerBody() {
+  const business = customerBusiness();
+  const googleUrl = googleReviewUrl(business.googleReviewUrl);
   if (customer.question < 3) return customerQuestion();
   if (customer.question === 3) return `<div class="process" role="status"><div class="loader">${icon("sparkle")}</div><h1>Preparing your review</h1><p>Putting your answers into a draft you can edit.</p><div class="progress-track" style="--duration:1.8s" aria-hidden="true"><span></span></div></div>`;
   if (customer.question === 4) return `<span class="draft-badge">${icon("sparkle", "small")} ${customer.aiAvailable === true ? "AI-assisted draft" : "Draft from your answers"}</span><h1>Make it your own</h1><p>ReviewFlow used your answers to write this draft. Edit anything you’d like before copying it.</p>${customer.aiMessage ? `<p class="help-text ai-status" role="status">${escapeHtml(customer.aiMessage)}</p>` : ""}
     <label class="customer-field-label" for="review-draft">Your review draft <span aria-hidden="true">Ready to edit</span></label><textarea id="review-draft" class="draft-text">${escapeHtml(customer.draft)}</textarea>
-    <div class="panel-actions split"><div>${button("Edit answers", "edit-answers", "text")}${button("Use my original words", "use-manual-draft", "text")}</div><button id="continue-google" class="btn btn-primary" type="button" data-action="continue-google" ${customer.draft.trim() ? "" : "disabled"}>${customerBusiness().googleReviewUrl ? "Continue to Google Review" : "Finish Preview"}</button></div>`;
-  const googleUrl = googleReviewUrl(customerBusiness().googleReviewUrl);
-  return `<div class="step-intro"><div class="step-icon">${icon("success")}</div><div><h1>${googleUrl ? "Your review is ready" : "Review preview complete"}</h1><p>${googleUrl ? "Copy your review, then open Google and paste it there. You choose whether to post it." : "Your edited draft is ready to copy. This business has not added a Google review link yet."}</p></div></div>
-    <div class="panel-actions split">${button("Back to draft", "back-draft", "text")}${button("Copy review draft", "copy-draft", "secondary", "copy")}${googleUrl ? `<a class="btn btn-primary" href="${escapeHtml(googleUrl)}" target="_blank" rel="noopener noreferrer">Open Google Review</a>` : ""}</div>`;
+    <div class="review-handoff">
+      <button id="copy-review" class="btn btn-primary" type="button" data-action="copy-draft" ${customer.draft.trim() ? "" : "disabled"}>${icon("copy", "small")} Copy review</button>
+      ${googleUrl ? `<a class="btn btn-secondary" id="google-review-destination" href="${escapeHtml(googleUrl)}" target="_blank" rel="noopener noreferrer">Open Google Review</a><p class="help-text">For ${escapeHtml(business.name)}. After copying, open Google, sign in if needed, paste your review, select your stars, and tap Post.</p>` : '<p class="help-text">This business has not added its Google review link yet. You can still edit and copy your review.</p>'}
+    </div>
+    <div class="panel-actions split">${button("Edit answers", "edit-answers", "text")}${button("Use my original words", "use-manual-draft", "text")}</div>`;
 }
 
 function customerPage() {
@@ -965,10 +968,8 @@ const actions = {
   "previous-question": () => { customer.question -= 1; render("h1"); },
   "next-question": nextQuestion,
   "edit-answers": () => { customer.question = 2; render("h1"); },
-  "continue-google": () => { customer.question = 5; render("h1"); },
   "use-manual-draft": () => { customer.draft = makeDraft(customer.answers); customer.aiAvailable = false; customer.aiMessage = "Using your original answers. You can edit this draft before continuing."; render("#review-draft"); },
-  "back-draft": () => { customer.question = 4; render("h1"); },
-  "copy-draft": () => copyText(customer.draft, "Review draft copied"),
+  "copy-draft": () => { if (customer.draft.trim()) copyText(customer.draft, "Review copied. Open Google and paste it into your review."); },
   "motion": () => window.dispatchEvent(new Event("reviewflow-motion")),
   "help": () => showDialog("Help & support", googleReviewLinksEnabled ? "Select Create Google Review QR to turn a Google review request link into a scannable poster. Use Add New Client to analyse a business website and preview the guided review flow." : "Use Add New Client to analyse a business website and preview the guided review flow."),
   "open-client": button => {
@@ -1039,7 +1040,7 @@ app.addEventListener("input", event => {
     app.querySelector("#next-question").disabled = customer.question < 2 && !value.trim();
   } else if (id === "review-draft") {
     customer.draft = value;
-    app.querySelector("#continue-google").disabled = !value.trim();
+    app.querySelector("#copy-review").disabled = !value.trim();
   } else if (id === "website-url") {
     setup.error = "";
     event.target.removeAttribute("aria-invalid");

@@ -507,15 +507,15 @@ function customerQuestion() {
     const optional = index === 2;
     const answer = String(customer.answers[index] || "");
     return `${questionProgress(index, business.questions.length)}
-      <div class="question-content"><h1>${escapeHtml(question)}</h1><p>${optional ? "You can skip this question." : "Share your genuine experience in your own words."}</p></div>
-      <label class="customer-field-label" for="customer-answer">Your answer <span aria-hidden="true">A few words</span></label><textarea id="customer-answer" maxlength="500" placeholder="Write your answer here...">${escapeHtml(answer)}</textarea>${answerCounter(answer)}
+      <div class="question-content"><h1>${escapeHtml(question)}</h1><p>${optional ? "A few words are enough, or you can skip this question." : "Just a few words about your experience are enough. Use English, Hindi or Hinglish."}</p></div>
+      <label class="customer-field-label" for="customer-answer">Your answer <span aria-hidden="true">A few words</span></label><textarea id="customer-answer" maxlength="500" placeholder="A few words in your own language...">${escapeHtml(answer)}</textarea>${answerCounter(answer)}
       <div class="panel-actions ${index > 0 ? "split" : ""}">${index > 0 ? button("Back", "previous-question", "text") : ""}
       <button id="next-question" class="btn btn-primary" type="button" data-action="next-question" ${!optional && !answer.trim() ? "disabled" : ""}>${optional ? "Prepare my review" : "Continue"}</button></div>`;
   }
   const visitOptions = customerBusiness().sample ? sampleVisits : standardVisits;
   const index = customer.question;
   const titles = ["What brought you in today?", "How was your experience?", "What would you like to share?"];
-  const descriptions = ["Choose the option that fits your visit.", "Select a star rating for your visit.", "Share a detail in your own words. You can skip this question."];
+  const descriptions = ["Choose the option that fits your visit.", "Select a star rating for your visit.", "A few words in English, Hindi or Hinglish are enough. You can skip this question."];
   const questions = [
     () => `<div class="choices">${visitOptions.map(label => `<button type="button" class="choice" data-action="visit-option" data-option="${label}" aria-pressed="${customer.answers[0] === label}">${label}</button>`).join("")}</div>`,
     () => `<div class="stars" role="group" aria-label="Rate your experience">${ratings.map((rating, option) => `<button type="button" class="star ${customer.answers[1] >= option + 1 ? "selected" : ""}" data-action="rating" data-option="${option + 1}" aria-label="${option + 1} ${option ? "stars" : "star"} — ${rating}" aria-pressed="${customer.answers[1] === option + 1}">${icon("star")}</button>`).join("")}</div><p class="help-text" id="rating-label" aria-live="polite">${ratings[customer.answers[1] - 1] || "Tap a star to choose your rating."}</p>`,
@@ -828,6 +828,10 @@ async function rewriteReviewWithAI(original, run) {
       body: JSON.stringify({
         feedback: original,
         answers: customer.answers.map(answer => String(answer || "")),
+        // Separate typed words from English choice labels and generated sentences.
+        customerWords: business.questions
+          ? customer.answers.map(answer => String(answer || "").trim()).filter(Boolean).join("\n")
+          : String(customer.answers[2] || "").trim(),
         businessName: business.name,
         language: "auto"
       })

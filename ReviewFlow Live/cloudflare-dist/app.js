@@ -417,12 +417,12 @@ function renderCompleteStep() {
   const business = setup.business;
   const url = reviewUrl(business);
   const scannable = canScanPreview() && shortCustomerLink && shortCustomerTarget === reviewHash(business);
-  return `${googleReviewLinksEnabled ? stepIntro("qr", "Google review QR", "Create a QR poster that customers can scan to open Google.") + renderGoogleQr(business) : ""}
+  return `${googleReviewLinksEnabled ? stepIntro("link", "Google destination", "Save where customers go after answering the questions and copying their review.") + renderGoogleQr(business) : ""}
     <section class="guided-preview" aria-labelledby="guided-preview-title">
       <div class="setup-grid">
         <div>
-          <h2 id="guided-preview-title">Guided review preview</h2>
-          <p class="guided-description">This separate QR opens the questions and editable draft for ${escapeHtml(business.name)}. ${business.googleReviewUrl ? "Customers can then copy the draft and open your Google link. Download a new customer QR after changing the Google link." : "Add a Google review link above to let customers continue to Google."}</p>
+          <h2 id="guided-preview-title">Customer review page & QR</h2>
+          <p class="guided-description">Share this QR with customers: it opens the three questions for ${escapeHtml(business.name)}, followed by their editable review. ${business.googleReviewUrl ? "They can then copy the review and open your saved Google link. Download a new QR after changing the Google link." : "Add a Google review link above to let customers continue to Google after copying their review."}</p>
           <div class="question-settings"><h3>Questions your customer will see</h3><p>ReviewFlow suggests these questions from the website. You can change them here. The customer answers them on their own device after scanning the QR code.</p>
             ${selectedQuestions(business).map((id, index) => `<label class="label" for="question-select-${index}">Question ${index + 1}</label><select id="question-select-${index}" data-question-index="${index}">${questionBank.map((question, option) => `<option value="${option}" ${id === option ? "selected" : ""}>${escapeHtml(question)}</option>`).join("")}</select>`).join("")}
           </div>
@@ -431,7 +431,7 @@ function renderCompleteStep() {
           <div class="panel-actions">${button("Preview Customer Journey", "preview", "primary", "eye")}</div>
           <div class="panel-actions">${button("Edit business details", "edit-business", "secondary", "edit")}</div>
         </div>
-        <div class="setup-qr preview-qr" aria-label="Customer preview QR">
+        <div class="setup-qr preview-qr" aria-label="Customer questionnaire QR">
           ${scannable ? `<img data-qr="${escapeHtml(url)}" alt="Scan to open the guided review preview for ${escapeHtml(business.name)}"><h3>Scan to try it</h3><p>${publicPhoneDemo ? "Mobile data or Wi-Fi works." : location.protocol === "https:" ? "Open the camera on your phone." : "Use the same Wi-Fi."}</p>${button("Download QR Code", "download-preview-qr", "text", "download")}` : `<div class="step-icon">${icon("qr")}</div><h3>Preview on your phone</h3><p role="status">${customerLinkError ? escapeHtml(customerLinkError) : canScanPreview() || previewAddressPending ? "Preparing your QR code…" : "Start ReviewFlow with Open ReviewFlow.cmd to enable the QR code."}</p>${customerLinkError ? button("Try again", "retry-customer-link", "secondary") : ""}`}
         </div>
       </div>
@@ -455,15 +455,15 @@ function renderGoogleQr(business) {
     : !url && business?.googleReviewCandidates?.length > 1
       ? 'The website published multiple review links. Paste the link for the location you want to use.'
       : 'Copy the link from <strong>Get more reviews</strong> in your Google Business Profile. <a href="https://support.google.com/business/answer/16816815?hl=en" target="_blank" rel="noopener noreferrer">Where to find it</a>';
-  return `<div class="setup-grid">
-    <div>
-      <form id="google-qr-form">
+  const form = `<form id="google-qr-form">
         <label class="label" for="google-review-url">Google review link</label>
         <div class="field-wrap">${icon("link", "small")}<input id="google-review-url" name="googleReviewUrl" type="text" value="${escapeHtml(url || suggested || "")}" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://g.page/r/…/review" aria-describedby="google-qr-help google-qr-error" required></div>
-        <p class="help-text" id="google-qr-help">${reviewHelp}</p>
+        <p class="help-text" id="google-qr-help">${reviewHelp}${business ? " This link appears after the customer finishes the questions; the customer QR below opens ReviewFlow first." : ""}</p>
         <p id="google-qr-error" class="help-text error-text" role="alert" hidden></p>
-        <div class="panel-actions"><button class="btn btn-primary" type="submit">${icon("qr", "small")} Generate QR Code</button></div>
-      </form>
+        <div class="panel-actions"><button class="btn btn-primary" type="submit">${icon(business ? "check" : "qr", "small")} ${business ? "Save Google link" : "Generate QR Code"}</button></div>
+      </form>`;
+  if (business) return `${form}${url ? '<p class="help-text" role="status">Google link saved. Share the customer QR below to start with the questions.</p>' : ""}`;
+  return `<div class="setup-grid"><div>${form}
       <div class="panel-actions qr-actions" id="google-qr-actions" ${url ? "" : "hidden"}>${button("Download QR Poster", "download-poster", "secondary", "download")}<a class="btn btn-text" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Test Google Link</a></div>
     </div>
     <section class="setup-qr" id="google-qr-result" aria-label="Google review QR preview" ${url ? "" : "hidden"}>${url ? `<img data-qr="${escapeHtml(url)}" alt="QR code that opens the supplied Google review link"><h2 id="qr-result-title">QR code ready</h2><p>Scan to open Google</p>` : ""}</section>
@@ -898,9 +898,14 @@ function generateGoogleQr(form) {
   } else {
     quickGoogleUrl = url;
   }
-  render("#qr-result-title");
-  if (currentView() === "setup") prepareCustomerLink();
-  app.querySelector("#google-qr-result").scrollIntoView({ block: "nearest" });
+  if (currentView() === "setup") {
+    render("#guided-preview-title");
+    prepareCustomerLink();
+    notify("Google link saved. Your customer QR opens the questions first.");
+  } else {
+    render("#qr-result-title");
+    app.querySelector("#google-qr-result")?.scrollIntoView({ block: "nearest" });
+  }
 }
 
 const actions = {
@@ -1052,8 +1057,10 @@ app.addEventListener("input", event => {
     app.querySelector("#google-qr-error").hidden = true;
     const generated = currentGoogleUrl();
     const showResult = Boolean(generated) && generated === googleReviewUrl(value);
-    app.querySelector("#google-qr-actions").hidden = !showResult;
-    app.querySelector("#google-qr-result").hidden = !showResult;
+    const actions = app.querySelector("#google-qr-actions");
+    const result = app.querySelector("#google-qr-result");
+    if (actions) actions.hidden = !showResult;
+    if (result) result.hidden = !showResult;
   }
 });
 

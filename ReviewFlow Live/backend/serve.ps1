@@ -101,18 +101,31 @@ try {
             $stream.WriteTimeout = 3000
             $reader = [IO.StreamReader]::new($stream)
             $request = $reader.ReadLine()
-            if ($request -notmatch '^(GET|HEAD) (/[^ ]*) HTTP/1\.[01]$') {
+            if ($request -notmatch '^(GET|HEAD|POST) (/[^ ]*) HTTP/1\.[01]$') {
                 continue
             }
             $method = $Matches[1]
             $path, $query = $Matches[2].Split('?', 2)
             $requestHeaders = @{}
+            $contentLength = 0
             for ($line = 0; $line -lt 100; $line++) {
                 $header = $reader.ReadLine()
                 if (!$header) { break }
                 if ($header -match '^([^:]+):\s*(.*)$') {
                     $requestHeaders[$Matches[1]] = $Matches[2]
+                    if ($Matches[1] -ieq 'Content-Length') { [int]::TryParse($Matches[2], [ref]$contentLength) | Out-Null }
                 }
+            }
+            $requestBody = ''
+            if ($method -eq 'POST' -and $contentLength -gt 0 -and $contentLength -le 12000) {
+                $chars = New-Object char[] $contentLength
+                $read = 0
+                while ($read -lt $contentLength) {
+                    $count = $reader.Read($chars, $read, $contentLength - $read)
+                    if ($count -le 0) { break }
+                    $read += $count
+                }
+                if ($read -gt 0) { $requestBody = -join $chars[0..($read - 1)] }
             }
             $file = $files[$path]
             if (!$CustomerDemoOnly -and $path -eq '/api/customer-link' -and $method -eq 'GET' -and
@@ -131,6 +144,22 @@ try {
                 } catch {
                     $status = '400 Bad Request'
                     $body = [Text.Encoding]::UTF8.GetBytes('{"error":"Could not create customer link."}')
+                }
+            } elseif (!$CustomerDemoOnly -and $path -eq '/api/rewrite-review' -and $method -eq 'POST' -and
+                $requestHeaders['X-ReviewFlow-Request'] -eq 'review-rewrite' -and $requestHeaders['Host'] -in $allowedHosts) {
+                $mime = 'application/json; charset=utf-8'
+                try {
+                    if (!$requestBody) { throw 'Invalid rewrite request.' }
+                    $payload = $requestBody | ConvertFrom-Json
+                    $feedback = [string]$payload.feedback
+                    if (!$feedback -or $feedback.Length -gt 3500) { throw 'Your feedback must be between 1 and 3500 characters.' }
+                    $review = ($feedback -replace '\s+', ' ').Trim()
+                    if ($review -notmatch '[.!?…]$') { $review += '.' }
+                    $status = '200 OK'
+                    $body = [Text.Encoding]::UTF8.GetBytes((@{ review = $review; aiAvailable = $false; reason = 'Local preview uses the manual draft fallback. The deployed Worker uses Cloudflare Workers AI.' } | ConvertTo-Json -Compress))
+                } catch {
+                    $status = '400 Bad Request'
+                    $body = [Text.Encoding]::UTF8.GetBytes((@{ error = $_.Exception.Message } | ConvertTo-Json -Compress))
                 }
             } elseif ($path -eq '/api/customer-link' -and $method -eq 'GET' -and $query -match '^id=([a-f0-9]{24})$') {
                 $mime = 'application/json; charset=utf-8'
@@ -186,7 +215,7 @@ try {
             $headers = "HTTP/1.1 $status`r`nContent-Type: $mime`r`nContent-Length: $($body.Length)`r`nCache-Control: no-store`r`nX-Content-Type-Options: nosniff`r`nX-ReviewFlow: live`r`nX-ReviewFlow-Preview: $previewMode`r`nConnection: close`r`n`r`n"
             $headerBytes = [Text.Encoding]::ASCII.GetBytes($headers)
             $stream.Write($headerBytes, 0, $headerBytes.Length)
-            if ($method -eq 'GET') {
+            if ($method -ne 'HEAD') {
                 $stream.Write($body, 0, $body.Length)
             }
         } catch [IO.IOException] {

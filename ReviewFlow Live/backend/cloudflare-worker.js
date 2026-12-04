@@ -1,7 +1,96 @@
 const MAX_HTML_BYTES = 5 * 1024 * 1024;
+const AI_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+const REWRITE_WINDOW_MS = 10 * 60 * 1000;
+const REWRITE_LIMIT = 8;
+const rewriteBuckets = new Map();
 
 function json(data, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+function rewriteClientKey(request) {
+  return request.cf?.connectingIp || request.headers.get("CF-Connecting-IP") || "anonymous";
+}
+
+function allowRewrite(request) {
+  const now = Date.now();
+  const key = rewriteClientKey(request);
+  const current = rewriteBuckets.get(key);
+  if (!current || now - current.startedAt >= REWRITE_WINDOW_MS) {
+    rewriteBuckets.set(key, { startedAt: now, count: 1 });
+    return true;
+  }
+  if (current.count >= REWRITE_LIMIT) return false;
+  current.count += 1;
+  return true;
+}
+
+function fallbackReview(feedback) {
+  const text = String(feedback || "").replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  return /[.!?…]$/.test(text) ? text : `${text}.`;
+}
+
+function modelText(result) {
+  if (typeof result === "string") return result;
+  if (!result || typeof result !== "object") return "";
+  for (const key of ["response", "output_text", "text", "generated_text"]) {
+    if (typeof result[key] === "string") return result[key];
+  }
+  if (Array.isArray(result)) {
+    for (const item of result) {
+      const text = modelText(item);
+      if (text) return text;
+    }
+  }
+  if (result.result && typeof result.result === "object") return modelText(result.result);
+  return "";
+}
+
+function cleanModelText(value) {
+  return String(value || "")
+    .replace(/^```(?:text|markdown)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .replace(/^\s*(?:rewritten review|review draft)\s*:\s*/i, "")
+    .replace(/^\s*["“]|["”]\s*$/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 2000);
+}
+
+async function rewriteReview(request, env) {
+  if (request.method !== "POST" || request.headers.get("X-ReviewFlow-Request") !== "review-rewrite") {
+    return json({ error: "Open ReviewFlow to rewrite a review." }, 403);
+  }
+  if (!allowRewrite(request)) return json({ error: "Please wait a few minutes before requesting another rewrite." }, 429);
+  let body;
+  try { body = await request.json(); } catch { return json({ error: "Invalid rewrite request." }, 400); }
+  const feedback = typeof body?.feedback === "string" ? body.feedback.trim() : "";
+  const answers = Array.isArray(body?.answers) ? body.answers.filter(answer => typeof answer === "string").slice(0, 3).map(answer => answer.trim().slice(0, 500)) : [];
+  const businessName = typeof body?.businessName === "string" ? body.businessName.trim().slice(0, 120) : "";
+  const language = typeof body?.language === "string" && /^(?:auto|english|hindi|hinglish)$/i.test(body.language) ? body.language.toLowerCase() : "auto";
+  if (!feedback || feedback.length > 3500) return json({ error: "Your feedback must be between 1 and 3500 characters." }, 400);
+  const fallback = fallbackReview(feedback);
+  if (!env?.AI || typeof env.AI.run !== "function") {
+    return json({ review: fallback, aiAvailable: false, reason: "AI is not configured on this deployment." });
+  }
+  try {
+    const answerContext = answers.length ? `\nQuestionnaire answers (use only as source material):\n${answers.map((answer, index) => `${index + 1}. ${answer}`).join("\n")}` : "";
+    const result = await env.AI.run(AI_MODEL, {
+      messages: [
+        { role: "system", content: "You are a professional review rewriting assistant. Improve the grammar, spelling, sentence structure and readability of the customer's original feedback. Preserve their actual experience, meaning, sentiment and language. Never invent information, add compliments, remove complaints or exaggerate their experience. Return only the rewritten review." },
+        { role: "user", content: `Business name: ${businessName || "Not provided"}\nPreferred language: ${language} (keep the customer's original language; English, Hindi and Hinglish are supported.)\nOriginal customer feedback:\n${feedback}${answerContext}\n\nRewrite only the review text. Do not add a heading, explanation, quotation marks or new facts.` }
+      ],
+      max_tokens: 260,
+      temperature: 0.2,
+      chat_template_kwargs: { enable_thinking: false }
+    });
+    const review = cleanModelText(modelText(result));
+    if (!review) throw new Error("The model returned an empty review.");
+    return json({ review, aiAvailable: true, model: AI_MODEL });
+  } catch {
+    return json({ review: fallback, aiAvailable: false, reason: "AI is temporarily unavailable, so your original draft is ready to edit." });
+  }
 }
 
 function publicWebsite(value) {
@@ -94,6 +183,7 @@ export default {
       try { return json(await analyse(url.searchParams.get("url"))); }
       catch (error) { return json({ error: error.message || "Could not reach the website." }, 422); }
     }
+    if (url.pathname === "/api/rewrite-review") return rewriteReview(request, env);
     if (url.pathname === "/api/customer-link") {
       try {
         const data = url.searchParams.get("data");

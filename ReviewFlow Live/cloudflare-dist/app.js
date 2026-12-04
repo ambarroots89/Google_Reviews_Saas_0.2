@@ -117,7 +117,7 @@ let shortCustomerTarget = "";
 let customerLinkError = "";
 let loadingCustomerPage = sharedCustomerDemo && new URLSearchParams(location.search).has("id");
 let previewAddressPending = !sharedCustomerDemo && location.protocol !== "file:";
-let customer = { answers: ["", 0, ""], draft: "", question: 0, run: 0 };
+let customer = { answers: ["", 0, ""], draft: "", question: 0, run: 0, aiAvailable: null, aiMessage: "" };
 let previewMode = false;
 let toastTimer;
 
@@ -530,9 +530,9 @@ function customerQuestion() {
 function customerBody() {
   if (customer.question < 3) return customerQuestion();
   if (customer.question === 3) return `<div class="process" role="status"><div class="loader">${icon("sparkle")}</div><h1>Preparing your review</h1><p>Putting your answers into a draft you can edit.</p><div class="progress-track" style="--duration:1.8s" aria-hidden="true"><span></span></div></div>`;
-  if (customer.question === 4) return `<span class="draft-badge">${icon("sparkle", "small")} Draft from your answers</span><h1>Make it your own</h1><p>ReviewFlow used your answers to write this draft. Edit anything you’d like before copying it.</p>
+  if (customer.question === 4) return `<span class="draft-badge">${icon("sparkle", "small")} ${customer.aiAvailable === true ? "AI-assisted draft" : "Draft from your answers"}</span><h1>Make it your own</h1><p>ReviewFlow used your answers to write this draft. Edit anything you’d like before copying it.</p>${customer.aiMessage ? `<p class="help-text ai-status" role="status">${escapeHtml(customer.aiMessage)}</p>` : ""}
     <label class="customer-field-label" for="review-draft">Your review draft <span aria-hidden="true">Ready to edit</span></label><textarea id="review-draft" class="draft-text">${escapeHtml(customer.draft)}</textarea>
-    <div class="panel-actions split">${button("Edit answers", "edit-answers", "text")}<button id="continue-google" class="btn btn-primary" type="button" data-action="continue-google" ${customer.draft.trim() ? "" : "disabled"}>${customerBusiness().googleReviewUrl ? "Continue to Google Review" : "Finish Preview"}</button></div>`;
+    <div class="panel-actions split"><div>${button("Edit answers", "edit-answers", "text")}${button("Use my original words", "use-manual-draft", "text")}</div><button id="continue-google" class="btn btn-primary" type="button" data-action="continue-google" ${customer.draft.trim() ? "" : "disabled"}>${customerBusiness().googleReviewUrl ? "Continue to Google Review" : "Finish Preview"}</button></div>`;
   const googleUrl = googleReviewUrl(customerBusiness().googleReviewUrl);
   return `<div class="step-intro"><div class="step-icon">${icon("success")}</div><div><h1>${googleUrl ? "Your review is ready" : "Review preview complete"}</h1><p>${googleUrl ? "Copy your review, then open Google and paste it there. You choose whether to post it." : "Your edited draft is ready to copy. This business has not added a Google review link yet."}</p></div></div>
     <div class="panel-actions split">${button("Back to draft", "back-draft", "text")}${button("Copy review draft", "copy-draft", "secondary", "copy")}${googleUrl ? `<a class="btn btn-primary" href="${escapeHtml(googleUrl)}" target="_blank" rel="noopener noreferrer">Open Google Review</a>` : ""}</div>`;
@@ -816,6 +816,35 @@ function makeDraft(answers) {
   return sentences.join(" ");
 }
 
+async function rewriteReviewWithAI(original, run) {
+  const business = customerBusiness();
+  try {
+    const response = await fetch("/api/rewrite-review", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ReviewFlow-Request": "review-rewrite" },
+      body: JSON.stringify({
+        feedback: original,
+        answers: customer.answers.map(answer => String(answer || "")),
+        businessName: business.name,
+        language: "auto"
+      })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (run !== customer.run || customer.question !== 3) return;
+    if (!response.ok || typeof data.review !== "string" || !data.review.trim()) throw new Error(data.error || "The rewrite service is unavailable.");
+    customer.draft = data.review.trim();
+    customer.aiAvailable = data.aiAvailable === true;
+    customer.aiMessage = customer.aiAvailable ? "AI improved the grammar and readability while preserving your words." : (data.reason || "AI is unavailable, so your original draft is ready to edit.");
+  } catch (error) {
+    if (run !== customer.run || customer.question !== 3) return;
+    customer.draft = original;
+    customer.aiAvailable = false;
+    customer.aiMessage = error.message || "AI is unavailable, so your original draft is ready to edit.";
+  }
+  customer.question = 4;
+  render("#review-draft");
+}
+
 function nextQuestion() {
   customer.question += 1;
   render("h1");
@@ -823,9 +852,8 @@ function nextQuestion() {
   const run = ++customer.run;
   setTimeout(() => {
     if (customer.run !== run || customer.question !== 3) return;
-    customer.draft = makeDraft(customer.answers);
-    customer.question = 4;
-    if (currentView() === "customer") render("h1");
+    const original = makeDraft(customer.answers);
+    if (currentView() === "customer") rewriteReviewWithAI(original, run);
   }, 1800);
 }
 
@@ -928,7 +956,7 @@ const actions = {
   "preview": () => {
     if (!setup.business) setup.business = sampleBusiness;
     previewMode = true;
-    customer = { answers: ["", 0, ""], draft: "", question: 0, run: customer.run + 1 };
+    customer = { answers: ["", 0, ""], draft: "", question: 0, run: customer.run + 1, aiAvailable: null, aiMessage: "" };
     navigate(reviewHash(setup.business));
   },
   "back-setup": () => showSetup("complete"),
@@ -938,6 +966,7 @@ const actions = {
   "next-question": nextQuestion,
   "edit-answers": () => { customer.question = 2; render("h1"); },
   "continue-google": () => { customer.question = 5; render("h1"); },
+  "use-manual-draft": () => { customer.draft = makeDraft(customer.answers); customer.aiAvailable = false; customer.aiMessage = "Using your original answers. You can edit this draft before continuing."; render("#review-draft"); },
   "back-draft": () => { customer.question = 4; render("h1"); },
   "copy-draft": () => copyText(customer.draft, "Review draft copied"),
   "motion": () => window.dispatchEvent(new Event("reviewflow-motion")),
@@ -1065,7 +1094,7 @@ app.addEventListener("pointerout", event => {
 
 window.addEventListener("hashchange", () => {
   if (currentView() !== "customer") previewMode = false;
-  else if (!previewMode) customer = { answers: ["", 0, ""], draft: "", question: 0, run: customer.run + 1 };
+  else if (!previewMode) customer = { answers: ["", 0, ""], draft: "", question: 0, run: customer.run + 1, aiAvailable: null, aiMessage: "" };
   render("h1");
   window.scrollTo(0, 0);
 });

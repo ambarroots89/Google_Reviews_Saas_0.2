@@ -2,6 +2,9 @@
   "name": "google-reviews-saas-0-2",
   "compatibility_date": "2026-11-21",
   "main": "./cloudflare-dist/_worker.js",
+  "ai": {
+    "binding": "AI"
+  },
   "assets": {
     "directory": "./cloudflare-dist",
     "binding": "ASSETS",

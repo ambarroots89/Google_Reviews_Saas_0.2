@@ -26,6 +26,12 @@ An HTTP preview address needs the phone and computer on the same Wi-Fi. When a t
 
 The agency dashboard and saved setups use browser storage. Website analysis uses the local server without API keys. Google profile confirmation and review drafting are simulated. Opening the HTML file directly supports the sample flow.
 
+## AI review rewriting
+
+The customer journey sends the three questionnaire answers and the generated source draft to `/api/rewrite-review`. The Cloudflare Worker calls `env.AI.run("@cf/google/gemma-4-26b-a4b-it", ...)` through the `AI` binding, preserves the customer's language, and returns an editable draft. Customers can use the AI version, edit it, or switch back to the original manual draft. Google is never posted automatically.
+
+The Worker limits rewrite requests per client and falls back to the manual draft if Workers AI is unavailable or the daily free allocation is reached. Local ReviewFlow intentionally uses that manual fallback because the local PowerShell server has no Cloudflare AI binding. The deployed Worker requires the `AI` binding and the `ai.binding` entry in `wrangler.jsonc`.
+
 ## Cloudflare deployment
 
 The `cloudflare-dist` folder contains the site and the Cloudflare Pages Worker. It can be uploaded using Cloudflare Pages Direct Upload. Run `powershell -NoProfile -ExecutionPolicy Bypass -File .\prepare-cloudflare.ps1` after editing the project to refresh this folder before uploading.

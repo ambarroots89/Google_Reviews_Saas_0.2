@@ -34,6 +34,19 @@ function fallbackReview(feedback) {
 function modelText(result) {
   if (typeof result === "string") return result;
   if (!result || typeof result !== "object") return "";
+  // Gemma returns a chat completion, rather than the legacy `response` field.
+  // Read only the final answer, never the reasoning or tool-call fields.
+  if (Array.isArray(result.choices)) {
+    const choice = result.choices[0];
+    if (!choice || (choice.finish_reason && choice.finish_reason !== "stop") || choice.message?.refusal) return "";
+    const content = choice.message?.content;
+    if (typeof content === "string") return content;
+    if (Array.isArray(content)) {
+      return content.filter(part => part?.type === "text" && typeof part.text === "string")
+        .map(part => part.text).join("");
+    }
+    return "";
+  }
   for (const key of ["response", "output_text", "text", "generated_text"]) {
     if (typeof result[key] === "string") return result[key];
   }
